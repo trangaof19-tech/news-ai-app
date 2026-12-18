@@ -60,7 +60,7 @@ app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
     aiConfigured: isAiConfigured(),
-    geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+    geminiModel: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
     articleCount,
     digestCount,
     serverTime: new Date().toISOString(),

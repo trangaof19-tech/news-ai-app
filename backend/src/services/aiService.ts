@@ -5,7 +5,7 @@ import { Article, Digest } from '../types.js';
 function getGeminiConfig() {
   return {
     apiKey: (process.env.GEMINI_API_KEY || '').trim(),
-    model: (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim(),
+    model: (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim(),
   };
 }
 
@@ -13,44 +13,58 @@ export function isAiConfigured(): boolean {
   return getGeminiConfig().apiKey.length > 0;
 }
 
+const FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.0-flash', 'gemini-2.5-flash-lite'];
+
 async function callGeminiJson<T>(prompt: string): Promise<T | null> {
   const { apiKey, model } = getGeminiConfig();
   if (!apiKey) return null;
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.3,
-        responseMimeType: 'application/json',
-      },
-    }),
-    signal: AbortSignal.timeout(30000),
-  });
+  const modelsToTry = Array.from(new Set([model, ...FALLBACK_MODELS]));
+  let lastError = '';
 
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Gemini API lỗi (${res.status}): ${errText.slice(0, 200)}`);
+  for (const currentModel of modelsToTry) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${currentModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.3,
+          responseMimeType: 'application/json',
+        },
+      }),
+      signal: AbortSignal.timeout(30000),
+    });
+
+    if (res.status === 404) {
+      lastError = await res.text();
+      continue;
+    }
+
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(`Gemini API lỗi (${res.status}): ${errText.slice(0, 200)}`);
+    }
+
+    const data = (await res.json()) as {
+      candidates?: Array<{
+        content?: { parts?: Array<{ text?: string }> };
+      }>;
+    };
+    const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!rawText) return null;
+
+    const cleaned = rawText
+      .replace(/^```json\s*/i, '')
+      .replace(/^```\s*/i, '')
+      .replace(/```\s*$/i, '')
+      .trim();
+
+    return JSON.parse(cleaned) as T;
   }
 
-  const data = (await res.json()) as {
-    candidates?: Array<{
-      content?: { parts?: Array<{ text?: string }> };
-    }>;
-  };
-  const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!rawText) return null;
-
-  const cleaned = rawText
-    .replace(/^```json\s*/i, '')
-    .replace(/^```\s*/i, '')
-    .replace(/```\s*$/i, '')
-    .trim();
-
-  return JSON.parse(cleaned) as T;
+  throw new Error(`Không tìm thấy model Gemini khả dụng (404): ${lastError.slice(0, 200)}`);
 }
 
 interface EnrichedArticlePayload {
