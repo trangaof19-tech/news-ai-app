@@ -9,10 +9,10 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { AppSettings, NewsSource, Topic, UserKeyword } from '../types';
 import { COLORS } from '../theme';
 import { api, getApiBaseUrl, setApiBaseUrl } from '../api';
+import { AppIcon } from '../components/AppIcon';
 
 interface Props {
   topics: Topic[];
@@ -139,7 +139,7 @@ export function SettingsScreen({
             onChangeText={setNewKeyword}
           />
           <TouchableOpacity style={styles.addBtn} onPress={handleAddKeyword}>
-            <Ionicons name="add" size={20} color="#fff" />
+            <AppIcon name="add" size={18} color="#fff" />
           </TouchableOpacity>
         </View>
 
@@ -148,7 +148,7 @@ export function SettingsScreen({
             <View key={kw.id} style={styles.kwChip}>
               <Text style={styles.kwText}>{kw.keyword}</Text>
               <TouchableOpacity onPress={() => onDeleteKeyword(kw.id)}>
-                <Ionicons name="close" size={14} color={COLORS.textMuted} />
+                <AppIcon name="close" size={13} color={COLORS.textMuted} />
               </TouchableOpacity>
             </View>
           ))}
@@ -211,7 +211,7 @@ export function SettingsScreen({
         </View>
 
         <TouchableOpacity style={styles.secondaryBtn} onPress={handleTestPush}>
-          <Ionicons name="notifications-outline" size={16} color={COLORS.primary} />
+          <AppIcon name="bell" size={15} color={COLORS.primary} />
           <Text style={styles.secondaryBtnText}>Gửi thử thông báo về điện thoại</Text>
         </TouchableOpacity>
       </View>
@@ -268,7 +268,7 @@ export function SettingsScreen({
             placeholderTextColor={COLORS.textMuted}
           />
           <TouchableOpacity style={styles.addBtn} onPress={handleSaveServerUrl}>
-            <Ionicons name="checkmark" size={20} color="#fff" />
+            <AppIcon name="checkmark" size={18} color="#fff" />
           </TouchableOpacity>
         </View>
       </View>

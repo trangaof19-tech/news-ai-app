@@ -13,7 +13,7 @@ export function isAiConfigured(): boolean {
   return getGeminiConfig().apiKey.length > 0;
 }
 
-const FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.0-flash', 'gemini-2.5-flash-lite'];
+const FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.0-flash', 'gemini-2.5-flash-lite'];
 
 async function callGeminiJson<T>(prompt: string): Promise<T | null> {
   const { apiKey, model } = getGeminiConfig();
@@ -37,8 +37,8 @@ async function callGeminiJson<T>(prompt: string): Promise<T | null> {
       signal: AbortSignal.timeout(30000),
     });
 
-    if (res.status === 404) {
-      lastError = await res.text();
+    if (res.status === 404 || res.status === 503 || res.status === 429) {
+      lastError = `(${currentModel} HTTP ${res.status}): ${(await res.text()).slice(0, 160)}`;
       continue;
     }
 

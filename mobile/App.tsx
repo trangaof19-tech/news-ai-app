@@ -9,10 +9,10 @@ import {
   View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { Ionicons } from '@expo/vector-icons';
 import { api } from './src/api';
 import { registerForPushNotificationsAsync } from './src/notifications';
 import { COLORS } from './src/theme';
+import { AppIcon } from './src/components/AppIcon';
 import {
   AppSettings,
   Article,
@@ -260,9 +260,9 @@ export default function App() {
               style={styles.tabItem}
               onPress={() => setActiveTab(tab.key)}
             >
-              <Ionicons
-                name={active ? tab.icon : (`${tab.icon}-outline` as keyof typeof Ionicons.glyphMap)}
-                size={21}
+              <AppIcon
+                name={tab.icon}
+                size={20}
                 color={active ? COLORS.primary : COLORS.textMuted}
               />
               <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>{tab.label}</Text>

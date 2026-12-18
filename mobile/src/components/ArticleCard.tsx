@@ -7,9 +7,9 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { Article, Topic } from '../types';
 import { COLORS } from '../theme';
+import { AppIcon } from './AppIcon';
 
 interface Props {
   article: Article;
@@ -121,7 +121,7 @@ export function ArticleCard({ article, topic, onToggleBookmark, onTranslate }: P
                 <ActivityIndicator size="small" color={COLORS.primary} />
               ) : (
                 <>
-                  <Ionicons name="sparkles" size={14} color={COLORS.primary} />
+                  <AppIcon name="sparkles" size={13} color={COLORS.primary} />
                   <Text style={styles.actionText}>
                     {isForeignUntranslated ? 'Dịch AI' : 'Tóm tắt AI'}
                   </Text>
@@ -134,7 +134,7 @@ export function ArticleCard({ article, topic, onToggleBookmark, onTranslate }: P
             style={styles.iconBtn}
             onPress={() => onToggleBookmark(article.id)}
           >
-            <Ionicons
+            <AppIcon
               name={article.bookmarked ? 'bookmark' : 'bookmark-outline'}
               size={18}
               color={article.bookmarked ? COLORS.warning : COLORS.textMuted}
@@ -145,7 +145,7 @@ export function ArticleCard({ article, topic, onToggleBookmark, onTranslate }: P
             style={styles.iconBtn}
             onPress={() => Linking.openURL(article.url)}
           >
-            <Ionicons name="open-outline" size={18} color={COLORS.textMuted} />
+            <AppIcon name="open" size={17} color={COLORS.primary} />
           </TouchableOpacity>
         </View>
       </View>

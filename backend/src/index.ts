@@ -280,6 +280,44 @@ app.post('/api/articles/:id/translate', async (req, res) => {
   }
 });
 
+function enrichDigestHighlights(rawHighlights: Array<{ topicId: string; topicName: string; summary: string; articleIds?: string[] }>) {
+  return rawHighlights.map((sec) => {
+    const ids = Array.isArray(sec.articleIds) ? sec.articleIds : [];
+    let articles: Array<{ id: string; title: string; url: string; sourceName: string; region: string }> = [];
+    if (ids.length > 0) {
+      const placeholders = ids.map(() => '?').join(',');
+      const rows = db
+        .prepare(
+          `SELECT id, original_title, translated_title, url, source_name, region FROM articles WHERE id IN (${placeholders})`,
+        )
+        .all(...ids) as Array<{
+        id: string;
+        original_title: string;
+        translated_title: string | null;
+        url: string;
+        source_name: string;
+        region: string;
+      }>;
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      articles = ids
+        .map((id) => byId.get(id))
+        .filter((r): r is NonNullable<typeof r> => Boolean(r))
+        .map((r) => ({
+          id: r.id,
+          title: r.translated_title || r.original_title,
+          url: r.url,
+          sourceName: r.source_name,
+          region: r.region,
+        }));
+    }
+    return {
+      ...sec,
+      articleIds: ids,
+      articles,
+    };
+  });
+}
+
 // 6. Digests (Báo cáo tổng hợp AI)
 app.get('/api/digests', (req, res) => {
   const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 10));
@@ -292,7 +330,7 @@ app.get('/api/digests', (req, res) => {
       title: r.title,
       period: r.period,
       contentMarkdown: r.content_markdown,
-      highlights: JSON.parse(String(r.highlights || '[]')),
+      highlights: enrichDigestHighlights(JSON.parse(String(r.highlights || '[]'))),
       articleCount: Number(r.article_count || 0),
       createdAt: r.created_at,
     })),
@@ -307,7 +345,13 @@ app.post('/api/digests/generate', async (req, res) => {
     if (sendPush) {
       pushResult = await notifyNewDigest(digest);
     }
-    res.status(201).json({ digest, pushResult });
+    res.status(201).json({
+      digest: {
+        ...digest,
+        highlights: enrichDigestHighlights(digest.highlights),
+      },
+      pushResult,
+    });
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
   }

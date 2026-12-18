@@ -1,9 +1,9 @@
 import React from 'react';
 import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { Article, Topic } from '../types';
 import { COLORS } from '../theme';
 import { ArticleCard } from '../components/ArticleCard';
+import { AppIcon } from '../components/AppIcon';
 
 interface Props {
   articles: Article[];
@@ -43,7 +43,7 @@ export function BookmarksScreen({
       )}
       ListEmptyComponent={
         <View style={styles.emptyBox}>
-          <Ionicons name="bookmark-outline" size={44} color={COLORS.textMuted} />
+          <AppIcon name="bookmark" size={38} color={COLORS.textMuted} />
           <Text style={styles.emptyTitle}>Chưa có bài viết đã lưu</Text>
           <Text style={styles.emptySub}>
             Bấm biểu tượng đánh dấu ở bất kỳ bài tin nào để lưu lại đọc sau (rất tiện cho các mẹo AI hoặc văn bản thuế/kiểm toán).

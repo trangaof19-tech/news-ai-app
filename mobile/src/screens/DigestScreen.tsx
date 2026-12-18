@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -9,9 +10,9 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { Digest, HealthInfo, Topic } from '../types';
 import { COLORS } from '../theme';
+import { AppIcon } from '../components/AppIcon';
 
 interface Props {
   digests: Digest[];
@@ -99,7 +100,7 @@ export function DigestScreen({
               <ActivityIndicator size="small" color="#fff" />
             ) : (
               <>
-                <Ionicons name="sync" size={16} color="#fff" />
+                <AppIcon name="sync" size={15} color="#fff" />
                 <Text style={styles.btnText}>Cập nhật tin</Text>
               </>
             )}
@@ -114,7 +115,7 @@ export function DigestScreen({
               <ActivityIndicator size="small" color="#fff" />
             ) : (
               <>
-                <Ionicons name="sparkles" size={16} color="#fff" />
+                <AppIcon name="sparkles" size={15} color="#fff" />
                 <Text style={styles.btnText}>Tạo báo cáo mới</Text>
               </>
             )}
@@ -155,22 +156,50 @@ export function DigestScreen({
 
           {activeDigest.highlights.map((sec, i) => {
             const topic = topicMap.get(sec.topicId);
+            const linkedArticles = sec.articles || [];
             return (
               <View key={`${sec.topicId}-${i}`} style={styles.sectionBox}>
                 <View style={styles.sectionHeader}>
                   <Text style={styles.sectionTitle}>
                     {topic?.icon || '📌'} {sec.topicName}
                   </Text>
-                  <Text style={styles.sectionCount}>{sec.articleIds.length} tin</Text>
+                  <Text style={styles.sectionCount}>
+                    {linkedArticles.length || sec.articleIds.length} tin
+                  </Text>
                 </View>
-                <Text style={styles.sectionBody}>{sec.summary}</Text>
+
+                {linkedArticles.length > 0 ? (
+                  <View style={styles.linkList}>
+                    {!sec.summary.trim().startsWith('•') && (
+                      <Text style={styles.sectionBody}>{sec.summary}</Text>
+                    )}
+                    {linkedArticles.map((art) => (
+                      <TouchableOpacity
+                        key={art.id}
+                        style={styles.articleLinkRow}
+                        onPress={() => Linking.openURL(art.url)}
+                        activeOpacity={0.7}
+                      >
+                        <View style={styles.articleLinkContent}>
+                          <Text style={styles.articleLinkTitle}>{art.title}</Text>
+                          <Text style={styles.articleLinkMeta}>
+                            {art.region === 'VN' ? '🇻🇳' : '🌍'} {art.sourceName}
+                          </Text>
+                        </View>
+                        <AppIcon name="open" size={15} color={COLORS.primary} />
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                ) : (
+                  <Text style={styles.sectionBody}>{sec.summary}</Text>
+                )}
               </View>
             );
           })}
         </View>
       ) : (
         <View style={styles.emptyBox}>
-          <Ionicons name="newspaper-outline" size={44} color={COLORS.textMuted} />
+          <AppIcon name="newspaper" size={40} color={COLORS.textMuted} />
           <Text style={styles.emptyTitle}>Chưa có báo cáo nào</Text>
           <Text style={styles.emptySub}>
             Bấm "Cập nhật tin" để lấy tin mới nhất, sau đó bấm "Tạo báo cáo mới" để xem bản tóm tắt theo chủ đề.
@@ -256,7 +285,32 @@ const styles = StyleSheet.create({
   },
   sectionTitle: { color: COLORS.text, fontSize: 15, fontWeight: '700' },
   sectionCount: { color: COLORS.primary, fontSize: 11, fontWeight: '700' },
-  sectionBody: { color: '#E2E8F0', fontSize: 13.5, lineHeight: 21 },
+  sectionBody: { color: '#E2E8F0', fontSize: 13.5, lineHeight: 21, marginBottom: 8 },
+  linkList: { gap: 8 },
+  articleLinkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    backgroundColor: 'rgba(15, 23, 42, 0.7)',
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  articleLinkContent: { flex: 1 },
+  articleLinkTitle: {
+    color: '#93C5FD',
+    fontSize: 13.5,
+    fontWeight: '600',
+    lineHeight: 19,
+  },
+  articleLinkMeta: {
+    color: COLORS.textMuted,
+    fontSize: 11.5,
+    marginTop: 3,
+  },
   emptyBox: {
     alignItems: 'center',
     padding: 32,

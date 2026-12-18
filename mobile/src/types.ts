@@ -42,11 +42,20 @@ export interface Article {
   score: number;
 }
 
+export interface DigestArticleRef {
+  id: string;
+  title: string;
+  url: string;
+  sourceName: string;
+  region: Region;
+}
+
 export interface DigestHighlight {
   topicId: string;
   topicName: string;
   summary: string;
   articleIds: string[];
+  articles?: DigestArticleRef[];
 }
 
 export interface Digest {

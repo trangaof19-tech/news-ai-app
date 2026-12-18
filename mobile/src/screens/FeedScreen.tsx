@@ -9,10 +9,10 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { Article, Topic } from '../types';
 import { COLORS } from '../theme';
 import { ArticleCard } from '../components/ArticleCard';
+import { AppIcon } from '../components/AppIcon';
 
 interface Props {
   articles: Article[];
@@ -51,7 +51,7 @@ export function FeedScreen({
       {/* Thanh tìm kiếm + lọc VN/Quốc tế */}
       <View style={styles.filterHeader}>
         <View style={styles.searchBox}>
-          <Ionicons name="search" size={16} color={COLORS.textMuted} />
+          <AppIcon name="search" size={15} color={COLORS.textMuted} />
           <TextInput
             style={styles.searchInput}
             placeholder="Tìm tin IT, GitHub, AI, Thuế, KTNN, Ngân sách..."
@@ -61,7 +61,7 @@ export function FeedScreen({
           />
           {searchQuery.length > 0 && (
             <TouchableOpacity onPress={() => onChangeSearch('')}>
-              <Ionicons name="close-circle" size={16} color={COLORS.textMuted} />
+              <AppIcon name="close" size={15} color={COLORS.textMuted} />
             </TouchableOpacity>
           )}
         </View>
@@ -129,7 +129,7 @@ export function FeedScreen({
         )}
         ListEmptyComponent={
           <View style={styles.emptyBox}>
-            <Ionicons name="planet-outline" size={40} color={COLORS.textMuted} />
+            <AppIcon name="planet" size={36} color={COLORS.textMuted} />
             <Text style={styles.emptyText}>Chưa có tin phù hợp bộ lọc hiện tại.</Text>
             <Text style={styles.emptySub}>Kéo xuống để làm mới hoặc vào tab Báo cáo bấm "Cập nhật tin".</Text>
           </View>
