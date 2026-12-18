@@ -45,6 +45,7 @@ export interface Article {
 export interface DigestArticleRef {
   id: string;
   title: string;
+  summary?: string;
   url: string;
   sourceName: string;
   region: Region;

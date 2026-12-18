@@ -283,17 +283,26 @@ app.post('/api/articles/:id/translate', async (req, res) => {
 function enrichDigestHighlights(rawHighlights: Array<{ topicId: string; topicName: string; summary: string; articleIds?: string[] }>) {
   return rawHighlights.map((sec) => {
     const ids = Array.isArray(sec.articleIds) ? sec.articleIds : [];
-    let articles: Array<{ id: string; title: string; url: string; sourceName: string; region: string }> = [];
+    let articles: Array<{
+      id: string;
+      title: string;
+      summary: string;
+      url: string;
+      sourceName: string;
+      region: string;
+    }> = [];
     if (ids.length > 0) {
       const placeholders = ids.map(() => '?').join(',');
       const rows = db
         .prepare(
-          `SELECT id, original_title, translated_title, url, source_name, region FROM articles WHERE id IN (${placeholders})`,
+          `SELECT id, original_title, translated_title, original_summary, ai_summary, url, source_name, region FROM articles WHERE id IN (${placeholders})`,
         )
         .all(...ids) as Array<{
         id: string;
         original_title: string;
         translated_title: string | null;
+        original_summary: string;
+        ai_summary: string | null;
         url: string;
         source_name: string;
         region: string;
@@ -305,6 +314,7 @@ function enrichDigestHighlights(rawHighlights: Array<{ topicId: string; topicNam
         .map((r) => ({
           id: r.id,
           title: r.translated_title || r.original_title,
+          summary: r.ai_summary || r.original_summary || '',
           url: r.url,
           sourceName: r.source_name,
           region: r.region,

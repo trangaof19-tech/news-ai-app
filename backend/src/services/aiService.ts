@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { db } from '../db.js';
-import { Article, Digest } from '../types.js';
+import { Digest } from '../types.js';
 
 function getGeminiConfig() {
   return {
@@ -13,9 +13,14 @@ export function isAiConfigured(): boolean {
   return getGeminiConfig().apiKey.length > 0;
 }
 
-const FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.0-flash', 'gemini-2.5-flash-lite'];
+const FALLBACK_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-2.5-flash-lite',
+  'gemini-3.5-flash',
+  'gemini-3.0-flash',
+];
 
-async function callGeminiJson<T>(prompt: string): Promise<T | null> {
+async function callGeminiJson<T>(prompt: string, maxOutputTokens = 2048): Promise<T | null> {
   const { apiKey, model } = getGeminiConfig();
   if (!apiKey) return null;
 
@@ -23,48 +28,57 @@ async function callGeminiJson<T>(prompt: string): Promise<T | null> {
   let lastError = '';
 
   for (const currentModel of modelsToTry) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${currentModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.3,
-          responseMimeType: 'application/json',
-        },
-      }),
-      signal: AbortSignal.timeout(30000),
-    });
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${currentModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0.2,
+            maxOutputTokens,
+            responseMimeType: 'application/json',
+          },
+        }),
+        signal: AbortSignal.timeout(18000),
+      });
 
-    if (res.status === 404 || res.status === 503 || res.status === 429) {
-      lastError = `(${currentModel} HTTP ${res.status}): ${(await res.text()).slice(0, 160)}`;
-      continue;
+      if (res.status === 404 || res.status === 503 || res.status === 429) {
+        lastError = `(${currentModel} HTTP ${res.status}): ${(await res.text()).slice(0, 140)}`;
+        continue;
+      }
+
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`Gemini API lỗi (${res.status}): ${errText.slice(0, 200)}`);
+      }
+
+      const data = (await res.json()) as {
+        candidates?: Array<{
+          content?: { parts?: Array<{ text?: string }> };
+        }>;
+      };
+      const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!rawText) return null;
+
+      const cleaned = rawText
+        .replace(/^```json\s*/i, '')
+        .replace(/^```\s*/i, '')
+        .replace(/```\s*$/i, '')
+        .trim();
+
+      return JSON.parse(cleaned) as T;
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err);
+      if (lastError.includes('timeout') || lastError.includes('aborted')) {
+        continue;
+      }
+      throw err;
     }
-
-    if (!res.ok) {
-      const errText = await res.text();
-      throw new Error(`Gemini API lỗi (${res.status}): ${errText.slice(0, 200)}`);
-    }
-
-    const data = (await res.json()) as {
-      candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> };
-      }>;
-    };
-    const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!rawText) return null;
-
-    const cleaned = rawText
-      .replace(/^```json\s*/i, '')
-      .replace(/^```\s*/i, '')
-      .replace(/```\s*$/i, '')
-      .trim();
-
-    return JSON.parse(cleaned) as T;
   }
 
-  throw new Error(`Không tìm thấy model Gemini khả dụng (404): ${lastError.slice(0, 200)}`);
+  throw new Error(`Gemini tạm bận ở tất cả model: ${lastError.slice(0, 200)}`);
 }
 
 interface EnrichedArticlePayload {
@@ -92,24 +106,20 @@ export async function translateAndSummarizeArticle(articleId: string): Promise<b
   if (!isAiConfigured()) return false;
 
   const isForeign = row.language !== 'vi';
-  const prompt = `Bạn là trợ lý biên tập tin tức chuyên nghiệp cho người dùng Việt Nam quan tâm về IT, GitHub, AI, Kinh tế, Thuế, Kiểm toán Nhà nước và Ngân sách.
+  const prompt = `Biên tập nhanh 1 bài báo sang tiếng Việt (giữ thuật ngữ IT/AI/KTNN):
+Chủ đề: ${row.topic_id} | Ngôn ngữ: ${row.language}
+Tiêu đề: ${row.original_title}
+Nội dung: ${row.original_summary.slice(0, 350)}
 
-Hãy xử lý bài viết sau:
-- Chủ đề: ${row.topic_id}
-- Nguồn: ${row.source_name}
-- Ngôn ngữ gốc: ${row.language}
-- Tiêu đề gốc: ${row.original_title}
-- Nội dung tóm tắt gốc: ${row.original_summary}
-
-Yêu cầu trả về đúng JSON với cấu trúc:
+Trả về JSON ngắn gọn:
 {
-  "translatedTitle": "${isForeign ? 'Tiêu đề dịch sang tiếng Việt tự nhiên, giữ nguyên thuật ngữ chuyên ngành (GitHub, AI, API, INTOSAI...)' : 'Tiêu đề tiếng Việt ngắn gọn, rõ ý'}",
-  "summary": "Tóm tắt 2-3 câu ngắn gọn bằng tiếng Việt nêu rõ bản chất tin tức",
-  "keyPoints": ["Ý chính 1", "Ý chính 2", "Ý chính 3"],
-  "tip": "1 mẹo áp dụng thực tế hoặc bài học rút ra (đặc biệt hữu ích cho Mẹo AI, IT, Thuế, Kiểm toán Nhà nước), hoặc null nếu không cần"
+  "translatedTitle": "${isForeign ? 'Tiêu đề dịch tiếng Việt tự nhiên' : 'Tiêu đề tiếng Việt ngắn gọn'}",
+  "summary": "Tóm tắt 2 câu tiếng Việt",
+  "keyPoints": ["Ý 1", "Ý 2"],
+  "tip": "1 mẹo ngắn nếu có, hoặc null"
 }`;
 
-  const result = await callGeminiJson<EnrichedArticlePayload>(prompt);
+  const result = await callGeminiJson<EnrichedArticlePayload>(prompt, 600);
   if (!result) return false;
 
   db.prepare(
@@ -119,7 +129,7 @@ Yêu cầu trả về đúng JSON với cấu trúc:
   ).run(
     result.translatedTitle || row.original_title,
     result.summary || row.original_summary,
-    JSON.stringify(Array.isArray(result.keyPoints) ? result.keyPoints.slice(0, 4) : []),
+    JSON.stringify(Array.isArray(result.keyPoints) ? result.keyPoints.slice(0, 3) : []),
     result.tip || null,
     articleId,
   );
@@ -127,38 +137,103 @@ Yêu cầu trả về đúng JSON với cấu trúc:
   return true;
 }
 
-export async function enrichPendingArticles(limit = 12): Promise<{ processed: number; skippedReason?: string }> {
+// Dịch nhanh theo lô (gộp tối đa 10 bài trong 1 request Gemini duy nhất -> nhanh gấp 5-8 lần)
+export async function enrichPendingArticles(limit = 10): Promise<{ processed: number; skippedReason?: string }> {
   if (!isAiConfigured()) {
-    return { processed: 0, skippedReason: 'Chưa cấu hình GEMINI_API_KEY trong file .env' };
+    return { processed: 0, skippedReason: 'Chưa cấu hình GEMINI_API_KEY' };
   }
 
-  // Ưu tiên dịch bài tiếng Anh trước, sau đó đến bài tiếng Việt mới nhất chưa tóm tắt
   const rows = db
     .prepare(
-      `SELECT id FROM articles
+      `SELECT id, topic_id, language, original_title, original_summary
+       FROM articles
        WHERE is_translated = 0
        ORDER BY (CASE WHEN language != 'vi' THEN 0 ELSE 1 END), score DESC, published_at DESC
        LIMIT ?`,
     )
-    .all(limit) as Array<{ id: string }>;
+    .all(limit) as Array<{
+    id: string;
+    topic_id: string;
+    language: string;
+    original_title: string;
+    original_summary: string;
+  }>;
 
-  let processed = 0;
-  for (const row of rows) {
-    try {
-      const ok = await translateAndSummarizeArticle(row.id);
-      if (ok) processed += 1;
-    } catch (err) {
-      console.error(`[AI] Lỗi xử lý bài ${row.id}:`, err instanceof Error ? err.message : err);
+  if (rows.length === 0) return { processed: 0 };
+
+  const compactList = rows.map((r) => ({
+    id: r.id,
+    topic: r.topic_id,
+    lang: r.language,
+    title: r.original_title,
+    summary: r.original_summary.slice(0, 220),
+  }));
+
+  const prompt = `Dịch tiêu đề sang tiếng Việt tự nhiên (giữ thuật ngữ IT/AI/GitHub/KTNN) và tóm tắt mỗi bài đúng 1-2 câu tiếng Việt cho danh sách sau:
+${JSON.stringify(compactList)}
+
+Trả về đúng JSON:
+{
+  "items": [
+    {
+      "id": "id gốc",
+      "translatedTitle": "Tiêu đề tiếng Việt",
+      "summary": "Tóm tắt 1-2 câu tiếng Việt",
+      "tip": "Mẹo ngắn (nếu là chủ đề ai_tips hoặc audit), không có thì null"
     }
+  ]
+}`;
+
+  try {
+    const res = await callGeminiJson<{
+      items: Array<{ id: string; translatedTitle: string; summary: string; tip?: string | null }>;
+    }>(prompt, 2400);
+
+    if (!res || !Array.isArray(res.items)) return { processed: 0 };
+
+    const updateStmt = db.prepare(
+      `UPDATE articles
+       SET translated_title = ?, ai_summary = ?, ai_tip = COALESCE(?, ai_tip), is_translated = 1
+       WHERE id = ?`,
+    );
+
+    let processed = 0;
+    for (const item of res.items) {
+      if (!item.id || !item.translatedTitle) continue;
+      const r = updateStmt.run(item.translatedTitle, item.summary || '', item.tip || null, item.id);
+      if (r.changes > 0) processed += 1;
+    }
+    return { processed };
+  } catch (err) {
+    console.error('[AI Batch] Lỗi dịch theo lô:', err instanceof Error ? err.message : err);
+    return { processed: 0, skippedReason: err instanceof Error ? err.message : String(err) };
   }
-  return { processed };
 }
 
-function detectPeriodLabel(): string {
-  const hour = new Date().getHours();
-  if (hour < 11) return 'Bản tin Sáng';
-  if (hour < 17) return 'Bản tin Trưa / Chiều';
-  return 'Bản tin Tối';
+function getVietnamDateParts() {
+  const now = new Date();
+  const vnHour = Number(
+    new Intl.DateTimeFormat('en-GB', {
+      hour: '2-digit',
+      hour12: false,
+      timeZone: 'Asia/Ho_Chi_Minh',
+    }).format(now),
+  );
+  const dateStr = new Intl.DateTimeFormat('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: 'Asia/Ho_Chi_Minh',
+  }).format(now);
+  return { vnHour, dateStr };
+}
+
+function detectPeriodLabel(): { period: string; dateStr: string } {
+  const { vnHour, dateStr } = getVietnamDateParts();
+  let period = 'Bản tin Tối';
+  if (vnHour < 11) period = 'Bản tin Sáng';
+  else if (vnHour < 17) period = 'Bản tin Trưa / Chiều';
+  return { period, dateStr };
 }
 
 export async function generateDigest(): Promise<Digest> {
@@ -195,15 +270,9 @@ export async function generateDigest(): Promise<Digest> {
     published_at: string;
   }>;
 
-  const period = detectPeriodLabel();
-  const dateStr = new Date().toLocaleDateString('vi-VN', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  });
+  const { period, dateStr } = detectPeriodLabel();
   const title = `${period} — ${dateStr}`;
 
-  // Nhóm bài theo chủ đề
   const grouped = new Map<string, typeof recentRows>();
   for (const r of recentRows) {
     const arr = grouped.get(r.topic_id) || [];
@@ -218,48 +287,64 @@ export async function generateDigest(): Promise<Digest> {
 
   if (isAiConfigured() && recentRows.length > 0) {
     try {
-      const compactInput = Array.from(grouped.entries()).map(([topicId, items]) => ({
-        topicId,
-        topicName: topicMap.get(topicId)?.name || topicId,
-        articles: items.map((a) => ({
-          id: a.id,
-          source: a.source_name,
-          region: a.region,
-          title: a.translated_title || a.original_title,
-          summary: (a.ai_summary || a.original_summary).slice(0, 260),
-        })),
+      const allSelected = Array.from(grouped.values()).flat();
+      const compactInput = allSelected.map((a) => ({
+        id: a.id,
+        topicId: a.topic_id,
+        title: a.translated_title || a.original_title,
+        summary: (a.ai_summary || a.original_summary).slice(0, 200),
       }));
 
-      const prompt = `Bạn là trợ lý tổng hợp báo cáo tin tức nhanh cho điện thoại.
-Dựa trên danh sách tin tức theo từng chủ đề dưới đây, hãy viết một bản báo cáo tiếng Việt súc tích, dễ đọc trong 2 phút, dịch toàn bộ nội dung tiếng Anh sang tiếng Việt tự nhiên.
+      const prompt = `Với mỗi bài viết dưới đây, hãy dịch tiêu đề sang tiếng Việt tự nhiên (nếu là tiếng Anh) và viết đúng 1 câu tóm tắt ngắn gọn bằng tiếng Việt (tối đa 25 từ) nêu rõ điểm chính. Giữ nguyên thuật ngữ chuyên ngành IT/AI/GitHub/KTNN.
 
-Dữ liệu đầu vào:
+Dữ liệu:
 ${JSON.stringify(compactInput)}
 
 Trả về đúng JSON:
 {
-  "overview": "2 câu tổng quan những điểm nóng nhất hôm nay",
-  "sections": [
+  "items": [
     {
-      "topicId": "id chủ đề",
-      "topicName": "Tên chủ đề",
-      "summary": "Tóm tắt 3-4 dòng những tin nổi bật nhất và mẹo/lưu ý quan trọng (nếu có)",
-      "articleIds": ["id1", "id2"]
+      "id": "id gốc",
+      "titleVi": "Tiêu đề tiếng Việt ngắn gọn",
+      "briefVi": "1 câu tóm tắt cốt lõi bằng tiếng Việt"
     }
   ]
 }`;
 
-      const aiDigest = await callGeminiJson<{
-        overview: string;
-        sections: Digest['highlights'];
-      }>(prompt);
+      const aiRes = await callGeminiJson<{
+        items: Array<{ id: string; titleVi: string; briefVi: string }>;
+      }>(prompt, 3200);
 
-      if (aiDigest && Array.isArray(aiDigest.sections) && aiDigest.sections.length > 0) {
-        contentMarkdown += `> ${aiDigest.overview}\n\n`;
-        for (const sec of aiDigest.sections) {
-          const icon = topicMap.get(sec.topicId)?.icon || '📰';
-          highlights.push(sec);
-          contentMarkdown += `## ${icon} ${sec.topicName}\n${sec.summary}\n\n`;
+      if (aiRes && Array.isArray(aiRes.items) && aiRes.items.length > 0) {
+        const updateArticle = db.prepare(
+          `UPDATE articles
+           SET translated_title = ?, ai_summary = ?, is_translated = 1
+           WHERE id = ?`,
+        );
+
+        const aiMap = new Map<string, { titleVi: string; briefVi: string }>();
+        for (const item of aiRes.items) {
+          if (!item.id || !item.titleVi) continue;
+          aiMap.set(item.id, item);
+          updateArticle.run(item.titleVi, item.briefVi || '', item.id);
+        }
+
+        for (const [topicId, items] of grouped.entries()) {
+          const topicInfo = topicMap.get(topicId);
+          const topicName = topicInfo?.name || topicId;
+          const icon = topicInfo?.icon || '📰';
+          const lines = items.map((a) => {
+            const tr = aiMap.get(a.id);
+            return `• ${tr?.titleVi || a.translated_title || a.original_title}: ${tr?.briefVi || ''}`;
+          });
+
+          highlights.push({
+            topicId,
+            topicName,
+            summary: lines.join('\n'),
+            articleIds: items.map((a) => a.id),
+          });
+          contentMarkdown += `## ${icon} ${topicName}\n${lines.join('\n')}\n\n`;
         }
       }
     } catch (err) {
@@ -267,12 +352,7 @@ Trả về đúng JSON:
     }
   }
 
-  // Fallback nếu chưa cấu hình GEMINI_API_KEY hoặc AI gặp lỗi
   if (highlights.length === 0) {
-    contentMarkdown += isAiConfigured()
-      ? `_Tổng hợp tự động ${recentRows.length} tin mới nhất._\n\n`
-      : `_Chế độ tổng hợp nhanh (Thêm GEMINI_API_KEY trong backend/.env để AI tự động dịch tiếng Việt và phân tích sâu hơn)._\n\n`;
-
     for (const [topicId, items] of grouped.entries()) {
       const topicInfo = topicMap.get(topicId);
       const topicName = topicInfo?.name || topicId;

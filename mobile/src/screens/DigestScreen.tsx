@@ -170,10 +170,7 @@ export function DigestScreen({
 
                 {linkedArticles.length > 0 ? (
                   <View style={styles.linkList}>
-                    {!sec.summary.trim().startsWith('•') && (
-                      <Text style={styles.sectionBody}>{sec.summary}</Text>
-                    )}
-                    {linkedArticles.map((art) => (
+                    {linkedArticles.map((art, idx) => (
                       <TouchableOpacity
                         key={art.id}
                         style={styles.articleLinkRow}
@@ -181,9 +178,16 @@ export function DigestScreen({
                         activeOpacity={0.7}
                       >
                         <View style={styles.articleLinkContent}>
-                          <Text style={styles.articleLinkTitle}>{art.title}</Text>
+                          <Text style={styles.articleLinkTitle}>
+                            {idx + 1}. {art.title}
+                          </Text>
+                          {art.summary ? (
+                            <Text style={styles.articleLinkSummary} numberOfLines={3}>
+                              {art.summary}
+                            </Text>
+                          ) : null}
                           <Text style={styles.articleLinkMeta}>
-                            {art.region === 'VN' ? '🇻🇳' : '🌍'} {art.sourceName}
+                            {art.region === 'VN' ? '🇻🇳' : '🌍'} {art.sourceName} • Chạm để đọc bài gốc
                           </Text>
                         </View>
                         <AppIcon name="open" size={15} color={COLORS.primary} />
@@ -302,14 +306,20 @@ const styles = StyleSheet.create({
   articleLinkContent: { flex: 1 },
   articleLinkTitle: {
     color: '#93C5FD',
-    fontSize: 13.5,
-    fontWeight: '600',
-    lineHeight: 19,
+    fontSize: 14,
+    fontWeight: '700',
+    lineHeight: 20,
+  },
+  articleLinkSummary: {
+    color: '#E2E8F0',
+    fontSize: 12.8,
+    lineHeight: 18.5,
+    marginTop: 4,
   },
   articleLinkMeta: {
     color: COLORS.textMuted,
     fontSize: 11.5,
-    marginTop: 3,
+    marginTop: 5,
   },
   emptyBox: {
     alignItems: 'center',
