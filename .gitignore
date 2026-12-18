@@ -1,0 +1,9 @@
+node_modules/
+backend/.env
+backend/data/*.sqlite
+backend/data/*.sqlite-*
+mobile/.expo/
+mobile/.expo-home/
+mobile/dist/
+*.log
+.DS_Store
